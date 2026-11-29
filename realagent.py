@@ -50,13 +50,26 @@ def fetch_text_from_url(url: str) -> str:
 
     except urllib.error.URLError as e:
         return f"fetch failed: {e}"
-    return text[:3000]
+    
+    lines = text.split("\n")
+    gatsby_lines = sum(1 for l in lines if "Gatsby" in l)
+    first_daisy = next((i for i, l in enumerate(lines, 1) if "Daisy" in l), None)
+
+    # CHANGED: pehle sirf text[:3000] return hota tha, ab stats bhi jaate hain
+    return (
+        f"TOTAL_LINES: {len(lines)}\n"
+        f"LINES_CONTAINING_Gatsby: {gatsby_lines}\n"
+        f"FIRST_LINE_NUMBER_CONTAINING_Daisy: {first_daisy}\n"
+        f"--- TEXT START ---\n{text[:3000]}"
+    )
 
 
 # 4. Initialize Model
 model = ChatOllama(
-    model="llama3.2",  
-    temperature=0.5,
+    model="llama3.2",
+    temperature=0,        # counting/tools ke liye 0 behtar
+    num_ctx=4096,
+    num_predict=512,      # output limit
 )
 
 # Use InMemorySaver to Store the History
@@ -79,25 +92,28 @@ deep_agent = create_deep_agent(
 )
 
 # 7. Content / Prompt
-content = f"""Project Gutneberd hots a full plain-text copy of F. Scott Fitzgerld's The Great Gatsby.
+content = f"""Project Gutenberd hosts a full plain-text copy of F. Scott Fitzgerald's The Great Gatsby.
 URL: https://www.gutenberg.org/files/64317/64317-0.txt
 
 Answer as much as you can:
-1). How many lines in the complte Gtenburg filt contan the substring 'Gatsby' (count lines, not occurenece within a line, each line ends with a line break).
+1). How many lines in the complete Gutenburg file contain the substring 'Gatsby' (Count lines, not occurrenece within a line, each line ends with a line break.)
 2). The 1-based line number of the first line in the file that contains 'Daisy'.
-3). A two-sentences neutral synposis.
+3). A two-sentences neutral synopsis.
 
 Do you best on (1) and (2). If at any point you realize you cannot **verify** an exact answer with
-your available tools and reasoning, do not fabricate number: use 'null' the limitation in 'how_you_computed_counts'. If you encounter any errors please report what the error was and what the error mssage was."""
+your available tools and reasoning, do not fabricate number: use 'null' the limitation in 'how_you_computed_counts'. If you encounter any errors please report what the error was and what the error message was."""
 
 # 8. Running Standard Agent with Streaming
 print("Running creat_agent...", flush=True)
 print("\ncreate_agent:")
 for chunk in agent.stream(
     {"messages": [{"role": "user", "content":content}]},
-    config={"configurable": {"thread_id": "great_gatsby-da"}}
+    config={"configurable": {"thread_id": "great_gatsby-a"}, "recursion_limit": 25},
+    stream_mode="messages"
 ):
-    print(chunk.content, end=' ', flush=True)
+    token, meta = chunk
+    if token.content:
+        print(token.content, end=' ', flush=True)
 print("\n" + "="*50 + "\n")
 
 # 9. Running Deep Agent with Streaming
@@ -105,9 +121,12 @@ print("Running creat_deep_agent...", flush=True)
 print("\ncreate_deep_agent:")
 for chunk1 in deep_agent.stream(
     {"messages": [{"role": "user", "content":content}]},
-    config={"configurable": {"thread_id": "great_gatsby-da"}}
+    config={"configurable": {"thread_id": "great_gatsby-da"}, "recursion_limit": 25},
+    stream_mode="messages"
 ):
-    print(chunk1.content, end=' ', flush=True)
+    token, meta = chunk1
+    if token.content:
+        print(token.content, end=' ', flush=True)
 
 
 
